@@ -15,6 +15,7 @@ public:
        std::wstring versionScope = L"none";
 	   bool winners=0;
 	   std::wstring genname();
+	   std::wstring genidentity();
 };
 class SxSPackage {
 public:
@@ -24,6 +25,7 @@ public:
 	std::wstring publicKeyToken = L"none";
 	std::wstring processorArchitecture = L"";
 	std::wstring genname();
+	std::wstring genidentity();
 };
 uint64_t hash_data(std::wstring data, bool winners);
 void ProcessHash(uint64_t &key,std::wstring attr ,std::wstring val,bool winners);

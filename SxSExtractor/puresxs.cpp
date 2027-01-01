@@ -7,6 +7,9 @@ std::set<std::wstring> g_CatalogfilesToCopy;
 std::set<std::wstring> g_ManifestfilesToCopy;
 std::set<std::wstring> g_FilesToCopy;
 std::set<std::wstring> g_DirectoriesToCreate;
+std::set<std::wstring> g_MumIdentities;
+std::set<std::wstring> g_ManifestIdentities;
+std::set<std::wstring> g_DeploymentIdentities;
 inline void PrintSpaces(int num) {
     if (!num) return;
     char buffer[MAX_PATH] = "";
@@ -35,6 +38,53 @@ void CopyHelper(std::wstring filepath, std::wstring srcdir, std::wstring destdir
         CopyFileW(filepath.c_str(), destpath.c_str(), FALSE);
     }
 }
+static bool isAsciiHex(wchar_t c) {
+    return (c >= L'0' && c <= L'9') ||
+        (c >= L'a' && c <= L'f') ||
+        (c >= L'A' && c <= L'F');
+}
+
+static wchar_t asciiToLower(wchar_t c) {
+    if (c >= L'A' && c <= L'Z') {
+        return c + (L'a' - L'A');
+    }
+    return c;
+}
+
+static bool equalsIgnoreCaseAscii(wchar_t a, wchar_t b) {
+    return asciiToLower(a) == asciiToLower(b);
+}
+
+bool isDeploymentHexOrHex(const std::wstring& s) {
+    constexpr size_t HEX_LEN = 32;
+    const std::wstring prefix = L"deployment-"; // 11 个字符
+
+    // 情况1：纯 32 位十六进制
+    if (s.size() == HEX_LEN) {
+        for (wchar_t c : s) {
+            if (!isAsciiHex(c)) return false;
+        }
+        return true;
+    }
+
+    // 情况2：deployment- + 32 位十六进制，前缀不区分大小写
+    if (s.size() == prefix.size() + HEX_LEN) {
+        for (size_t i = 0; i < prefix.size(); ++i) {
+            if (!equalsIgnoreCaseAscii(s[i], prefix[i])) {
+                return false;
+            }
+        }
+
+        for (size_t i = prefix.size(); i < s.size(); ++i) {
+            if (!isAsciiHex(s[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    return false;
+}
 
 int start_package(std::wstring path, std::wstring destdir, std::wstring manifestdir, std::wstring filesdir) {
     g_MumfilesToCopy.clear();
@@ -48,7 +98,7 @@ int start_package(std::wstring path, std::wstring destdir, std::wstring manifest
     std::wstring filedir = path.substr(0, pos);
     std::wstring namewithoutext = filename.substr(0, filename.rfind(L"."));
     if (manifestdir.length() == 0) manifestdir = filedir;
-    wprintf(L"Taking %ls as manifest path\n", manifestdir.c_str());
+    if (!(g_flags & FLAG_IDENTITYONLY)) wprintf(L"Taking %ls as manifest path\n", manifestdir.c_str());
     g_MumfilesToCopy.emplace(path);
     g_CatalogfilesToCopy.emplace(filedir + L"\\" + namewithoutext + L".cat");
     //CopyFileW(path.c_str(), destpath.c_str(), FALSE);
@@ -80,20 +130,39 @@ int start_package(std::wstring path, std::wstring destdir, std::wstring manifest
         }
     }
     else {
-        if (g_flags & FLAG_VERBOSE) wprintf(L"\n\n\nFileList:\n");
-        for (const auto& mumFile : g_MumfilesToCopy) {
-            if (g_flags & FLAG_VERBOSE) wprintf(L"%ws\n", mumFile.c_str());
+        if (g_flags & FLAG_VERBOSE) {
+            wprintf(L"\n\n\nFileList:\n");
+            for (const auto& mumFile : g_MumfilesToCopy) {
+                wprintf(L"%ws\n", mumFile.c_str());
+            }
+            for (const auto& catFile : g_CatalogfilesToCopy) {
+                wprintf(L"%ws\n", catFile.c_str());
+            }
+            for (const auto& manifestFile : g_ManifestfilesToCopy) {
+                wprintf(L"%ws\n", manifestFile.c_str());
+            }
+            for (const auto& file : g_FilesToCopy) {
+                wprintf(L"%ws\n", file.c_str());
+            }
+            wprintf(L"\n\n\n");
         }
-        for (const auto& catFile : g_CatalogfilesToCopy) {
-            if (g_flags & FLAG_VERBOSE) wprintf(L"%ws\n", catFile.c_str());
+        else if (g_flags & FLAG_IDENTITYONLY) {
+            if (g_identityPrintFlags & FLAG_PRINT_MANIFEST) {
+                for (const auto& manifestIdentity : g_ManifestIdentities) {
+                    wprintf(L"%ws\n", manifestIdentity.c_str());
+                }
+            }
+            if (g_identityPrintFlags & FLAG_PRINT_DEPLOYMENT) {
+                for (const auto& deploymentIdentity : g_DeploymentIdentities) {
+                    wprintf(L"%ws\n", deploymentIdentity.c_str());
+                }
+            }
+            if (g_identityPrintFlags & FLAG_PRINT_MUM) {
+                for (const auto& mumIdentity : g_MumIdentities) {
+                    wprintf(L"%ws\n", mumIdentity.c_str());
+                }
+            }
         }
-        for (const auto& manifestFile : g_ManifestfilesToCopy) {
-            if (g_flags & FLAG_VERBOSE) wprintf(L"%ws\n", manifestFile.c_str());
-        }
-        for (const auto& file : g_FilesToCopy) {
-            if (g_flags & FLAG_VERBOSE) wprintf(L"%ws\n", file.c_str());
-        }
-        if (g_flags & FLAG_VERBOSE) wprintf(L"\n\n\n");
     }
 
     if (g_flags & FLAG_VERIFY) {
@@ -275,6 +344,12 @@ int parse_package(std::wstring path, std::wstring destdir, std::wstring manifest
     rapidxml::xml_node<>* root = doc.first_node();
     if (!root) return -1;
 
+    if (g_flags & FLAG_IDENTITYONLY) {
+        rapidxml::xml_node<>* node = root->first_node("assemblyIdentity");
+        SxSPackage package = package_name(node);
+        g_MumIdentities.emplace(package.genidentity());
+    }
+
     std::wstring::size_type pos = path.find_last_of(L"\\");
     std::wstring filedir = path.substr(0, pos);
 
@@ -350,6 +425,18 @@ int parse_assembly(std::wstring path, std::wstring destdir, std::wstring filesdi
     rapidxml::xml_node<>* root = doc.first_node();
     if (!root) return -1;
 
+    if (g_flags & FLAG_IDENTITYONLY) {
+        rapidxml::xml_node<>* node = root->first_node("assemblyIdentity");
+        SxSAssembly assembly = assembly_name(node);
+        std::wstring assemblyIdentityStr = assembly.genidentity();
+        // Check if the name contain a hash
+        if (isDeploymentHexOrHex(assembly.name)) {
+            g_DeploymentIdentities.emplace(assemblyIdentityStr);
+        }
+        else {
+            g_ManifestIdentities.emplace(assemblyIdentityStr);
+        }
+    }
     // 查找所有 <dependency>/<dependentAssembly>/<assemblyIdentity>
     for (rapidxml::xml_node<>* dep = root->first_node("dependency"); dep; dep = dep->next_sibling("dependency")) {
         for (rapidxml::xml_node<>* depAsm = dep->first_node("dependentAssembly"); depAsm; depAsm = depAsm->next_sibling("dependentAssembly")) {

@@ -10,12 +10,19 @@
 #include "RapidXml/rapidxml_utils.hpp"
 // 全局标志位枚举 (按位)
 enum ExtractFlags {
-    FLAG_VERBOSE = 1 << 0,   // --verbose
-    FLAG_DRY_RUN = 1 << 1,   // --dry-run
-    FLAG_NO_RECURSIVE = 1 << 2,    // --no-recursive
-    FLAG_VERIFY = 1 << 3    // --verify
+    FLAG_VERBOSE = 1 << 0,      // --verbose
+    FLAG_DRY_RUN = 1 << 1,      // --dry-run
+    FLAG_NO_RECURSIVE = 1 << 2, // --no-recursive
+    FLAG_VERIFY = 1 << 3,       // --verify
+    FLAG_IDENTITYONLY = 1 << 4  // --identityonly
+};
+enum IdentityPrintFlags {
+    FLAG_PRINT_MANIFEST = 1 << 0,
+    FLAG_PRINT_DEPLOYMENT = 1 << 1,
+    FLAG_PRINT_MUM = 1 << 2
 };
 extern int g_flags;
+extern int g_identityPrintFlags;
 // 移除宏，直接使用 GetFileAttributesW
 inline bool PathFileExistsW(const std::wstring& path);
 inline bool PathDirExistsW(const std::wstring& path);

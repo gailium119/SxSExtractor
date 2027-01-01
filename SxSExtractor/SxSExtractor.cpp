@@ -15,6 +15,7 @@
 
 // 全局变量
 int g_flags = 0;          // 标志位组合
+int g_identityPrintFlags = 0;
 
 // 打印帮助信息
 void printhelp() {
@@ -25,6 +26,7 @@ void printhelp() {
     wprintf(L"  --output=<dir>            Destination directory (required)\n");
     wprintf(L"  --manifest=<dir>          Manifest directory (optional)\n");
     wprintf(L"  --files=<dir>             Files directory (optional)\n");
+    wprintf(L"  --identityonly=X          Print identities only, 1=manifest, 2=deployments, 4=mums\n");
     wprintf(L"  --verbose                 Enable verbose output\n");
     wprintf(L"  --dry-run                 Simulate extraction without writing files\n");
     wprintf(L"  --no-recursive            Do not process subdirectories recursively\n");
@@ -65,6 +67,10 @@ bool parse_arguments(int argc, LPWSTR* argv,
                 }
                 else if (key == L"files") {
                     filesDir = value;
+                }
+                else if (key == L"identityonly") {
+                    g_flags |= FLAG_IDENTITYONLY;
+                    g_identityPrintFlags = _wtoi(value.c_str());
                 }
                 else {
                     wprintf(L"Unknown option: %s\n", arg.c_str());
@@ -118,6 +124,17 @@ bool parse_arguments(int argc, LPWSTR* argv,
         printhelp();
         return false;
     }
+    if (g_flags & FLAG_IDENTITYONLY && !(g_flags & FLAG_DRY_RUN)) {
+        wprintf(L"Error: --dry-run is required when --identityonly is enabled.\n");
+        printhelp();
+        return false;
+    }
+
+    if (g_flags & FLAG_IDENTITYONLY && g_flags & FLAG_VERBOSE) {
+        wprintf(L"Error: --verbose conflicts with --identityonly.\n");
+        printhelp();
+        return false;
+    }
     // 处理可选参数
     if (manifestDir.empty()) {
         manifestDir = packagePath.substr(0, packagePath.rfind('\\'));
@@ -148,7 +165,7 @@ int main() {
     }
 
     // 根据标志位调整行为（若需要，可在 start_package 内部使用 g_flags）
-    if (g_flags & FLAG_DRY_RUN) {
+    if (g_flags & FLAG_DRY_RUN && !(g_flags & FLAG_IDENTITYONLY)) {
         wprintf(L"Dry-run mode: no files will be written.\n");
     }
     if (g_flags & FLAG_NO_RECURSIVE) {

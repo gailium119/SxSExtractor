@@ -74,12 +74,41 @@ std::wstring generate_sxs_name(SxSAssembly assembly) {
 	return sxs_name;
 }
 
+// 把 "neutral" / "none" / "*" 归一化为空串（大小写无关）
+static std::wstring normalizeField(const std::wstring& s) {
+	if (_wcsicmp(s.c_str(), L"neutral") == 0 ||
+		_wcsicmp(s.c_str(), L"none") == 0 ||
+		_wcsicmp(s.c_str(), L"*") == 0)
+		return L"";
+	return s;
+}
+
+// 变参拼接：字段之间用逗号连接，每个字段先归一化
+template <typename... Args>
+static std::wstring joinIdentity(Args&&... args) {
+	std::wstring result;
+	bool first = true;
+	auto append = [&](const std::wstring& s) {
+		if (!first) result += L",";
+		first = false;
+		result += normalizeField(s);
+		};
+	(append(std::forward<Args>(args)), ...);   // C++17 折叠表达式
+	return result;
+}
+
 std::wstring SxSPackage::genname() {
 	return name + L"~" + publicKeyToken + L"~" + processorArchitecture + L"~" + lang + L"~" + version;
 }
 
-
+std::wstring SxSPackage::genidentity() {
+	return joinIdentity(name, publicKeyToken, processorArchitecture, lang, version);
+}
 
 std::wstring SxSAssembly::genname() {
 	return generate_sxs_name(*this);
+}
+
+std::wstring SxSAssembly::genidentity() {
+	return joinIdentity(name, publicKeyToken, processorArchitecture, culture, type, version);
 }
